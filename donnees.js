@@ -68,14 +68,19 @@
   }
 
   async function restaurer(s) {
-    if (!s || s.version !== 1 || s.application !== 'pointage-cabinet' || !Array.isArray(s.personnes)) {
-      throw new Error("Ce fichier n'est pas une sauvegarde du pointage.");
-    }
+    window.CALC.verifierSauvegarde(s); // tout est contrôlé avant d'effacer quoi que ce soit
     const tx = base.transaction(MAGASINS, 'readwrite');
-    for (const m of MAGASINS) tx.objectStore(m).clear();
-    for (const m of ['personnes', 'pointages', 'absences']) for (const o of s[m] || []) tx.objectStore(m).put(o);
-    tx.objectStore('reglages').put(s.reglages || DEFAUT, 'r');
-    await fin(tx);
+    const termine = fin(tx);
+    try {
+      for (const m of MAGASINS) tx.objectStore(m).clear();
+      for (const m of ['personnes', 'pointages', 'absences']) for (const o of s[m]) tx.objectStore(m).put(o);
+      tx.objectStore('reglages').put(Object.assign({}, DEFAUT, s.reglages), 'r');
+    } catch (e) {
+      tx.abort(); // rien n'est effacé
+      await termine.catch(() => {});
+      throw e;
+    }
+    await termine;
   }
 
   async function toutEffacer() {

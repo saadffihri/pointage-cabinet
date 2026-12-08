@@ -118,9 +118,36 @@
     return '﻿' + lignes.map((l) => l.map(champ).join(';')).join('\r\n') + '\r\n';
   }
 
+  // Contrôle complet d'un fichier de sauvegarde avant de toucher aux données (lance une erreur sinon).
+  function verifierSauvegarde(s) {
+    const non = (pourquoi) => { throw new Error("Ce fichier n'est pas une sauvegarde valable du pointage (" + pourquoi + ')'); };
+    const JOUR = /^\d{4}-\d\d-\d\d$/, HEURE = /^\d\d:\d\d$/;
+    const texte = (v) => typeof v === 'string' && v.length > 0;
+    if (!s || typeof s !== 'object' || s.version !== 1 || s.application !== 'pointage-cabinet') non('en-tête');
+    for (const m of ['personnes', 'pointages', 'absences']) if (!Array.isArray(s[m])) non(m);
+    for (const p of s.personnes) {
+      if (!p || !texte(p.id) || typeof p.nom !== 'string' || !Array.isArray(p.jours) ||
+        !p.jours.every((j) => Number.isInteger(j) && j >= 0 && j <= 6) ||
+        !(p.code === null || p.code === undefined || /^\d{4}$/.test(p.code))) non('personne');
+    }
+    for (const x of s.pointages) {
+      if (!x || !texte(x.id) || !texte(x.personneId) || !JOUR.test(x.date) || !HEURE.test(x.heure) ||
+        (x.type !== 'arrivee' && x.type !== 'sortie')) non('pointage');
+      const av = x.correction && x.correction.avant;
+      if (av && !HEURE.test(av.heure)) non('pointage');
+    }
+    for (const a of s.absences) {
+      if (!a || !texte(a.id) || !(a.personneId === null || texte(a.personneId)) || !JOUR.test(a.debut) || !JOUR.test(a.fin)) non('absence');
+    }
+    const r = s.reglages;
+    if (!r || typeof r !== 'object' || !HEURE.test(r.fermeture) || !Number.isInteger(r.jourExport) ||
+      r.jourExport < 0 || r.jourExport > 6 || !(r.dernierExport === null || JOUR.test(r.dernierExport)) ||
+      !(r.depuis === null || r.depuis === undefined || JOUR.test(r.depuis))) non('réglages');
+  }
+
   const CALC = {
     jourISO, heureDe, ajouterJours, dateFr, dureeTexte, prochainType, doublon, minutes,
-    etatJour, semaineDe, exportDu, csv, NOMS_ETAT,
+    etatJour, semaineDe, exportDu, csv, verifierSauvegarde, versDate, NOMS_ETAT,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else racine.CALC = CALC;

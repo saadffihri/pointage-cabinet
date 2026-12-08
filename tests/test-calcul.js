@@ -160,3 +160,22 @@ test('dureeTexte', () => {
   assert.equal(C.dureeTexte(5), '0:05');
   assert.equal(C.dureeTexte(0), '0:00');
 });
+
+test('verifierSauvegarde : accepte une sauvegarde correcte, refuse le reste', () => {
+  const bonne = { version: 1, application: 'pointage-cabinet', le: '2026-12-08T10:00:00Z',
+    personnes: [KARIM], pointages: [pt('2026-12-08', '08:00', 'arrivee')],
+    absences: [{ id: 'a', personneId: null, debut: '2026-12-08', fin: '2026-12-08', motif: '' }], reglages: R };
+  assert.doesNotThrow(() => C.verifierSauvegarde(bonne));
+  const mauvaises = [
+    null, { ...bonne, version: 2 }, { ...bonne, application: 'autre' },
+    { ...bonne, pointages: 'x' }, { ...bonne, absences: undefined },
+    { ...bonne, personnes: [{ ...KARIM, id: undefined }] },
+    { ...bonne, personnes: [{ ...KARIM, jours: 'lundi' }] },
+    { ...bonne, pointages: [{ ...bonne.pointages[0], heure: '<img src=x onerror=alert(1)>' }] },
+    { ...bonne, pointages: [{ ...bonne.pointages[0], date: '08/12/2026' }] },
+    { ...bonne, pointages: [{ ...bonne.pointages[0], type: 'pause' }] },
+    { ...bonne, absences: [{ ...bonne.absences[0], fin: 'demain' }] },
+    { ...bonne, reglages: { ...R, fermeture: '7h' } },
+  ];
+  for (const m of mauvaises) assert.throws(() => C.verifierSauvegarde(m), /sauvegarde/i);
+});

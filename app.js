@@ -46,6 +46,7 @@
     const b = $('bandeau');
     b.hidden = !du;
     if (du) b.textContent = '📤 Export de la semaine prêt (du ' + C.dateFr(du.debut) + ' au ' + C.dateFr(du.fin) + ') — toucher pour l\'envoyer';
+    preparerExport(du).catch(() => { exportPret = null; });
   }
 
   function confirmer(texte, heure, classe, duree) {
@@ -120,35 +121,52 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
 
-  // Envoi en un geste : partage du système (fichier joint) ; sinon fichier téléchargé et messagerie ouverte.
-  async function envoyer(debut, fin) {
-    const { nom, blob } = await fichierExport(debut, fin);
-    const sujet = 'Pointage du ' + C.dateFr(debut) + ' au ' + C.dateFr(fin);
+  // Envoi en un geste. Le fichier est préparé à l'avance (à chaque minute et après chaque pointage),
+  // car l'iPad n'ouvre le partage que s'il est demandé tout de suite après le toucher, sans attente.
+  let exportPret = null; // { du, nom, blob, fichier, sujet }
+  async function preparerExport(du) {
+    if (!du) { exportPret = null; return; }
+    const { nom, blob } = await fichierExport(du.debut, du.fin);
+    const sujet = 'Pointage du ' + C.dateFr(du.debut) + ' au ' + C.dateFr(du.fin);
     const fichier = typeof File === 'function' ? new File([blob], nom, { type: 'text/csv' }) : null;
-    if (fichier && navigator.canShare && navigator.canShare({ files: [fichier] })) {
-      try {
-        await navigator.share({ files: [fichier], title: sujet, text: sujet + (etat.r.email ? ' — à envoyer à ' + etat.r.email : '') });
-        return true;
-      } catch (e) {
-        if (e && e.name === 'AbortError') return false; // annulé : le bandeau reste
-      }
-    }
-    telecharger(nom, blob);
-    if (etat.r.email) {
-      location.href = 'mailto:' + encodeURIComponent(etat.r.email) + '?subject=' + encodeURIComponent(sujet) +
-        '&body=' + encodeURIComponent('Fichier joint : ' + nom + ' (il vient d\'être enregistré dans les téléchargements de la tablette).');
-    }
-    return true;
+    exportPret = { du, nom, blob, fichier, sujet };
   }
 
-  $('bandeau').addEventListener('click', async () => {
-    const du = C.exportDu(etat.r, maintenant());
-    if (!du) return;
-    if (await envoyer(du.debut, du.fin)) {
-      etat.r.dernierExport = du.fin;
-      await D.garderReglages(etat.r);
-      majBandeau();
+  async function marquerEnvoye(du) {
+    etat.r.dernierExport = du.fin;
+    await D.garderReglages(etat.r);
+    exportPret = null;
+    majBandeau();
+  }
+
+  // Sans partage possible : fichier téléchargé, messagerie ouverte, puis on demande si l'envoi a été fait.
+  function envoyerSansPartage(e) {
+    telecharger(e.nom, e.blob);
+    if (etat.r.email) {
+      location.href = 'mailto:' + encodeURIComponent(etat.r.email) + '?subject=' + encodeURIComponent(e.sujet) +
+        '&body=' + encodeURIComponent('Fichier à joindre : ' + e.nom + ' (il vient d\'être enregistré dans les téléchargements de la tablette).');
     }
+    setTimeout(() => {
+      dialogue('<h2>Export de la semaine</h2><p class="aide">Le fichier <b>' + esc(e.nom) + '</b> a été enregistré sur la tablette.' +
+        (etat.r.email ? ' Joignez-le au message ouvert dans la messagerie.' : ' Aucune adresse n\'est indiquée dans les réglages.') +
+        '</p><p class="aide">Le fichier a-t-il bien été envoyé ?</p>' +
+        '<div class="actions"><button class="lien" data-fermer>Pas encore</button><button class="primaire" id="dEnvoye">Oui, envoyé</button></div>');
+      $('dEnvoye').onclick = async () => { fermerDialogue(); await marquerEnvoye(e.du); };
+    }, 800);
+  }
+
+  $('bandeau').addEventListener('click', () => {
+    const du = C.exportDu(etat.r, maintenant());
+    const e = exportPret;
+    if (!du || !e || e.du.debut !== du.debut || e.du.fin !== du.fin) { majBandeau(); return; }
+    if (e.fichier && navigator.canShare && navigator.canShare({ files: [e.fichier] })) {
+      // appelé sans aucune attente avant : le toucher est encore « frais » pour l'iPad
+      navigator.share({ files: [e.fichier], title: e.sujet, text: e.sujet + (etat.r.email ? ' — à envoyer à ' + etat.r.email : '') })
+        .then(() => marquerEnvoye(e.du))
+        .catch((err) => { if (!err || err.name !== 'AbortError') envoyerSansPartage(e); }); // annulé : le bandeau reste
+      return;
+    }
+    envoyerSansPartage(e);
   });
 
   // ---------- Mot de passe ----------
@@ -157,10 +175,15 @@
     return Array.from(new Uint8Array(o)).map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
-  function ecranMdp(mode) { // 'creer' | 'entrer' | 'changer'
+  let mdpEnCours = null; // fermeture de l'écran du mot de passe ouvert, s'il y en a un
+  function fermerMdp() { if (mdpEnCours) mdpEnCours(false); }
+
+  function ecranMdp(mode) { // 'creer' | 'entrer' | 'actuel' (avant un changement) | 'changer'
+    fermerMdp();
     return new Promise((resolve) => {
-      const creer = mode !== 'entrer';
-      $('mdpTitre').textContent = mode === 'creer' ? 'Bienvenue — mot de passe du responsable' : mode === 'changer' ? 'Nouveau mot de passe' : 'Espace responsable';
+      const creer = mode === 'creer' || mode === 'changer';
+      $('mdpTitre').textContent = mode === 'creer' ? 'Bienvenue — mot de passe du responsable' : mode === 'changer' ? 'Nouveau mot de passe'
+        : mode === 'actuel' ? 'Mot de passe actuel' : 'Espace responsable';
       $('mdpAide').textContent = mode === 'creer'
         ? 'Ce mot de passe protège l\'historique, les corrections et les réglages. Ne le donnez pas au personnel. 4 caractères au moins.'
         : mode === 'changer' ? '4 caractères au moins.' : '';
@@ -169,7 +192,8 @@
       $('mdpOk').textContent = creer ? 'Enregistrer' : 'Entrer';
       $('mdpEcran').hidden = false;
       setTimeout(() => $('mdp1').focus(), 50);
-      const finir = (v) => { $('mdpEcran').hidden = true; $('mdpForm').onsubmit = null; resolve(v); };
+      const finir = (v) => { mdpEnCours = null; $('mdpEcran').hidden = true; $('mdpForm').onsubmit = null; resolve(v); };
+      mdpEnCours = finir;
       $('mdpAnnuler').onclick = () => finir(false);
       $('mdpOublie').onclick = () => { finir(false); oubli(); };
       $('mdpForm').onsubmit = async (ev) => {
@@ -208,21 +232,26 @@
   function fermerDialogue() { $('dialogue').hidden = true; $('dialogueCorps').innerHTML = ''; }
 
   // ---------- Espace responsable ----------
-  let ongletActif = 'jour', minuteurAdmin = null;
+  // session : change à chaque fermeture de l'espace responsable ; une action commencée avant ne le rouvre jamais.
+  let ongletActif = 'jour', minuteurAdmin = null, session = 0, adminOuvert = false;
   const histo = { debut: '', fin: '', personne: '' };
 
   function relancerMinuteur() {
+    if (!adminOuvert) return;
     clearTimeout(minuteurAdmin);
     minuteurAdmin = setTimeout(fermerAdmin, INACTIVITE_ADMIN);
   }
   async function ouvrirAdmin() {
     if (!(await ecranMdp('entrer'))) return;
+    adminOuvert = true; session++;
     $('admin').hidden = false;
     relancerMinuteur();
     montrer('jour');
   }
   function fermerAdmin() {
     clearTimeout(minuteurAdmin);
+    adminOuvert = false; session++;
+    fermerMdp();
     $('admin').hidden = true; fermerDialogue();
     dessinerGrille();
   }
@@ -230,6 +259,7 @@
   $('adminFermer').addEventListener('click', fermerAdmin);
   ['click', 'input', 'keydown', 'touchstart'].forEach((t) => $('admin').addEventListener(t, relancerMinuteur, { passive: true }));
   ['click', 'input'].forEach((t) => $('dialogue').addEventListener(t, relancerMinuteur, { passive: true }));
+  ['click', 'input', 'keydown'].forEach((t) => $('mdpEcran').addEventListener(t, relancerMinuteur, { passive: true }));
   document.querySelectorAll('.onglets [data-onglet]').forEach((b) => b.addEventListener('click', () => montrer(b.dataset.onglet)));
 
   async function montrer(o) {
@@ -303,7 +333,7 @@
         const tous = pts.filter((x) => x.personneId === p.id && x.date === d).sort((a, b) => (a.heure < b.heure ? -1 : 1));
         if (e.etat === 'non-prevu' && !tous.length) continue;
         total += e.minutes;
-        const jd = new Date(d + 'T12:00');
+        const jd = C.versDate(d);
         h += '<tr><td>' + JOURS[jd.getDay()] + ' ' + C.dateFr(d) + '</td><td>' + badge(e.etat) + '</td><td>' +
           tous.map((x) => x.supprime
             ? '<span class="note">supprimé (' + (x.correction && x.correction.avant ? x.correction.avant.heure : '') + ')</span> '
@@ -454,7 +484,13 @@
         etat.r.fermeture = $('rFerm').value || '19:00'; etat.r.codes = $('rCodes').checked;
         await D.garderReglages(etat.r); $('rOk').textContent = 'Réglages enregistrés.';
       };
-      $('rMdp').onclick = async () => { $('admin').hidden = true; await ecranMdp('changer'); $('admin').hidden = false; relancerMinuteur(); };
+      $('rMdp').onclick = async () => {
+        const s = session;
+        $('admin').hidden = true;
+        // l'ancien mot de passe d'abord ; l'espace ne se rouvre que si la même session est toujours ouverte
+        if (await ecranMdp('actuel') && s === session) await ecranMdp('changer');
+        if (s === session && adminOuvert) { $('admin').hidden = false; relancerMinuteur(); }
+      };
       $('rSauver').onclick = async () => {
         const s = await D.sauvegarde();
         telecharger('sauvegarde-pointage_' + C.jourISO(maintenant()) + '.json', new Blob([JSON.stringify(s)], { type: 'application/json' }));

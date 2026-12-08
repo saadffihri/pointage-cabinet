@@ -72,7 +72,20 @@
   <script src="app.js"></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      const avaitVersion = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register('sw.js').then((reg) => {
+        // une fois par heure : nouvelle version publiée ? (sans effet hors ligne)
+        setInterval(() => reg.update().catch(() => {}), 3600 * 1000);
+      }).catch(() => {});
+      // nouvelle version installée : la page se recharge dès que personne ne s'en sert
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!avaitVersion) return;
+        const recharger = () => {
+          const libre = ['admin', 'dialogue', 'mdpEcran', 'pave'].every((id) => document.getElementById(id).hidden);
+          if (libre) location.reload(); else setTimeout(recharger, 30000);
+        };
+        recharger();
+      });
     }
   </script>
 </body>
