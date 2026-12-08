@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1f3a5f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pointage">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Pointage</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="tete">
+    <div id="date" class="date"></div>
+    <div id="heure" class="heure"></div>
+  </header>
+
+  <button id="bandeau" class="bandeau" hidden></button>
+
+  <main id="grille" class="grille" aria-live="polite"></main>
+  <p id="vide" class="vide" hidden>Aucune personne enregistrée. Touchez la roue ⚙ en bas à droite pour ajouter le personnel.</p>
+
+  <button id="roue" class="roue" aria-label="Espace responsable">⚙</button>
+
+  <div id="confirm" class="confirm" hidden><div id="confirmTexte"></div></div>
+
+  <div id="pave" class="voile" hidden>
+    <div class="boite pave">
+      <div id="paveNom" class="pave-nom"></div>
+      <div id="paveCode" class="pave-code">• • • •</div>
+      <div class="pave-touches" id="paveTouches"></div>
+      <button class="lien" id="paveAnnuler">Annuler</button>
+    </div>
+  </div>
+
+  <div id="mdpEcran" class="voile" hidden>
+    <form class="boite" id="mdpForm" autocomplete="off">
+      <h2 id="mdpTitre">Espace responsable</h2>
+      <p id="mdpAide" class="aide"></p>
+      <input type="password" id="mdp1" placeholder="Mot de passe" autocomplete="off">
+      <input type="password" id="mdp2" placeholder="Retapez le mot de passe" autocomplete="off" hidden>
+      <p id="mdpErreur" class="erreur"></p>
+      <div class="actions">
+        <button type="button" class="lien" id="mdpAnnuler">Annuler</button>
+        <button type="submit" class="primaire" id="mdpOk">Entrer</button>
+      </div>
+      <button type="button" class="lien petit" id="mdpOublie">Mot de passe oublié</button>
+    </form>
+  </div>
+
+  <div id="admin" class="admin" hidden>
+    <nav class="onglets">
+      <button data-onglet="jour" class="actif">Aujourd'hui</button>
+      <button data-onglet="histo">Historique</button>
+      <button data-onglet="perso">Personnel</button>
+      <button data-onglet="cal">Calendrier</button>
+      <button data-onglet="regl">Réglages</button>
+      <button id="adminFermer" class="fermer">Fermer ✕</button>
+    </nav>
+    <section id="adminCorps" class="corps"></section>
+  </div>
+
+  <div id="dialogue" class="voile" hidden><div class="boite" id="dialogueCorps"></div></div>
+
+  <script src="calcul.js"></script>
+  <script src="donnees.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>

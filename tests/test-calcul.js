@@ -97,18 +97,23 @@ test('semaineDe', () => {
 });
 
 test('exportDu', () => {
+  // mise en service le lundi 07/12 ; export le vendredi après 19:00
   assert.equal(C.exportDu(R, d('2026-12-11', '18:00')), null);
-  assert.deepEqual(C.exportDu(R, d('2026-12-11', '19:00')), { debut: '2026-12-07', fin: '2026-12-13' });
-  assert.deepEqual(C.exportDu(R, d('2026-12-14', '09:00')), { debut: '2026-12-07', fin: '2026-12-13' });
-  assert.equal(C.exportDu({ ...R, dernierExport: '2026-12-13' }, d('2026-12-14', '09:00')), null);
-  assert.equal(C.exportDu({ ...R, dernierExport: '2026-12-13' }, d('2026-12-11', '20:00')), null);
-  // semaine suivante due le vendredi suivant
-  assert.deepEqual(C.exportDu({ ...R, dernierExport: '2026-12-13' }, d('2026-12-18', '19:30')), { debut: '2026-12-14', fin: '2026-12-20' });
+  assert.deepEqual(C.exportDu(R, d('2026-12-11', '19:00')), { debut: '2026-12-07', fin: '2026-12-11' });
+  assert.deepEqual(C.exportDu(R, d('2026-12-14', '09:00')), { debut: '2026-12-07', fin: '2026-12-11' });
+  assert.equal(C.exportDu({ ...R, dernierExport: '2026-12-11' }, d('2026-12-14', '09:00')), null);
+  assert.equal(C.exportDu({ ...R, dernierExport: '2026-12-11' }, d('2026-12-11', '20:00')), null);
+  // samedi et dimanche partent avec l'export suivant
+  assert.deepEqual(C.exportDu({ ...R, dernierExport: '2026-12-11' }, d('2026-12-18', '19:30')), { debut: '2026-12-12', fin: '2026-12-18' });
   // semaines oubliées : la période part du lendemain du dernier export
-  assert.deepEqual(C.exportDu({ ...R, dernierExport: '2026-12-13' }, d('2026-12-28', '09:00')), { debut: '2026-12-14', fin: '2026-12-27' });
+  assert.deepEqual(C.exportDu({ ...R, dernierExport: '2026-12-11' }, d('2026-12-28', '09:00')), { debut: '2026-12-12', fin: '2026-12-25' });
   // jour d'export dimanche (0)
   assert.equal(C.exportDu({ ...R, jourExport: 0 }, d('2026-12-12', '20:00')), null);
   assert.deepEqual(C.exportDu({ ...R, jourExport: 0 }, d('2026-12-13', '19:00')), { debut: '2026-12-07', fin: '2026-12-13' });
+  // mise en service un mercredi : première période depuis ce mercredi
+  assert.deepEqual(C.exportDu({ ...R, depuis: '2026-12-09' }, d('2026-12-11', '19:05')), { debut: '2026-12-09', fin: '2026-12-11' });
+  // sans date de mise en service : semaine du jour d'export
+  assert.deepEqual(C.exportDu({ ...R, depuis: null }, d('2026-12-11', '19:05')), { debut: '2026-12-07', fin: '2026-12-11' });
 });
 
 test('csv', () => {
@@ -140,6 +145,14 @@ test('csv : point-virgule ou guillemet dans un nom', () => {
   const p = { ...KARIM, nom: 'Karim; "K"' };
   const txt = C.csv([p], [], [], R, '2026-12-08', '2026-12-08', d('2026-12-10'));
   assert.ok(txt.includes('"Karim; ""K"""'));
+});
+
+test('csv : arrivée sans sortie', () => {
+  const pts = [pt('2026-12-08', '08:00', 'arrivee')];
+  const apres = C.csv([KARIM], pts, [], R, '2026-12-08', '2026-12-08', d('2026-12-08', '19:30')).slice(1).trim().split('\r\n');
+  assert.ok(apres.includes('08/12/2026;Karim;08:00;;0:00;sortie manquante'));
+  const pendant = C.csv([KARIM], pts, [], R, '2026-12-08', '2026-12-08', d('2026-12-08', '10:00')).slice(1).trim().split('\r\n');
+  assert.ok(pendant.includes('08/12/2026;Karim;08:00;;0:00;en cours'));
 });
 
 test('dureeTexte', () => {

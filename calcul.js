@@ -66,20 +66,20 @@
     return { debut, fin: ajouterJours(debut, 6) };
   }
 
-  // Semaine à exporter, ou null. Le jour d'export (0 = dimanche … 6 = samedi), après la fermeture.
-  // Des semaines oubliées s'ajoutent à la période (depuis le lendemain du dernier export).
+  // Période à exporter, ou null. Le jour d'export (0 = dimanche … 6 = samedi), après la fermeture,
+  // la période va du lendemain du dernier export jusqu'à ce jour d'export inclus : rien n'est perdu
+  // (un samedi travaillé part avec l'export suivant), des semaines oubliées s'ajoutent à la période.
   function exportDu(r, maintenant) {
     const aujourdHui = jourISO(maintenant);
     const s = semaineDe(aujourdHui);
-    const jourDu = ajouterJours(s.debut, (r.jourExport + 6) % 7);
+    let jourDu = ajouterJours(s.debut, (r.jourExport + 6) % 7);
     const atteint = aujourdHui > jourDu || (aujourdHui === jourDu && heureDe(maintenant) >= r.fermeture);
-    const sem = atteint ? s : semaineDe(ajouterJours(s.debut, -7));
+    if (!atteint) jourDu = ajouterJours(jourDu, -7);
     // Rien avant la mise en service (r.depuis) : on fait comme si la veille avait été exportée.
     const fait = r.dernierExport || (r.depuis ? ajouterJours(r.depuis, -1) : null);
-    if (fait && fait >= sem.fin) return null;
-    let debut = sem.debut;
-    if (fait && ajouterJours(fait, 1) < debut) debut = ajouterJours(fait, 1);
-    return { debut, fin: sem.fin };
+    if (fait && fait >= jourDu) return null;
+    const debut = fait ? ajouterJours(fait, 1) : semaineDe(jourDu).debut;
+    return { debut, fin: jourDu };
   }
 
   const NOMS_ETAT = {
@@ -106,7 +106,12 @@
         const arr = duJour.filter((x) => x.type === 'arrivee').map((x) => x.heure).join(' / ');
         const sor = duJour.filter((x) => x.type === 'sortie').map((x) => x.heure).join(' / ');
         total += e.minutes;
-        lignes.push([dateFr(d), p.nom, arr, sor, dureeTexte(e.minutes), NOMS_ETAT[e.etat]]);
+        let nomEtat = NOMS_ETAT[e.etat];
+        if (e.etat === 'present') { // arrivée sans sortie : signalée une fois la fermeture passée
+          const finie = d < jourISO(maintenant) || heureDe(maintenant) >= r.fermeture;
+          nomEtat = finie ? 'sortie manquante' : 'en cours';
+        }
+        lignes.push([dateFr(d), p.nom, arr, sor, dureeTexte(e.minutes), nomEtat]);
       }
       lignes.push(['', p.nom + ' (total)', '', '', dureeTexte(total), '']);
     }

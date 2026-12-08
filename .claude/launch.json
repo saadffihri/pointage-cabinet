@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "pointage", "runtimeExecutable": "node", "runtimeArgs": ["serveur.js"], "port": 8770 }
+  ]
+}
