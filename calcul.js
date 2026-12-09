@@ -81,19 +81,20 @@
   function ecartsJour(duJour, plages, tolerance, jusqua) {
     const tol = tolerance || 0;
     const fermes = [], ouvertes = [];
-    let debut = null;
+    let debut = null, orpheline = false;
     for (const x of trier(duJour)) {
       if (x.type === 'arrivee') { if (debut === null) debut = versMinutes(x.heure); }
       else if (debut !== null) { fermes.push([debut, versMinutes(x.heure)]); debut = null; }
+      else orpheline = true; // sortie sans arrivée : arrivée oubliée, journée à vérifier
     }
     if (debut !== null) ouvertes.push(debut);
     const fin = plages.length ? versMinutes(plages[plages.length - 1][1]) : null;
     const presences = fermes.concat(ouvertes.map((a) => [a, Infinity]));
-    const res = { retard: 0, retards: [], absences: [], absenceMin: 0, journee: false, sup: 0 };
+    const res = { retard: 0, retards: [], absences: [], absenceMin: 0, journee: false, sup: 0, arriveeManquante: orpheline };
 
     // Heures sup. : présence fermée après la fin de la dernière plage (toute la présence si rien n'est prévu).
     for (const [a, b] of fermes) res.sup += Math.max(0, b - Math.max(a, fin === null ? -Infinity : fin));
-    if (fin === null) return res;
+    if (fin === null || orpheline) return res; // arrivée manquante : ni retard ni absence jugés
 
     for (const [d0, f0] of plages) {
       const S = versMinutes(d0), F = versMinutes(f0);
@@ -130,6 +131,12 @@
     if (date > aujourdHui) return Object.assign({}, e, { retard: 0, retards: [], absences: [], absenceMin: 0, journee: false, sup: 0 });
     const jusqua = date === aujourdHui ? maintenant.getHours() * 60 + maintenant.getMinutes() : null;
     const ec = ecartsJour(duJour, plages, r.tolerance, jusqua);
+    // Avant la mise en service de la tablette : aucune absence comptée.
+    if (r.depuis && date < r.depuis && !duJour.some((x) => !x.supprime)) return Object.assign({}, e, ec, { etat: 'non-prevu', absences: [], absenceMin: 0, journee: false, retard: 0, retards: [] });
+    // Aujourd'hui, journée prévue finie sans aucun pointage : journée d'absence sans attendre la fermeture.
+    if (e.etat === 'pas-arrive' && plages.length && jusqua >= versMinutes(plages[plages.length - 1][1])) {
+      ec.absences = []; ec.absenceMin = 0; ec.journee = true;
+    }
     if (e.etat === 'absent') {
       if (!plages.length) return Object.assign({}, e, ec, { etat: 'non-prevu' }); // jour sans plage au planning
       ec.absences = []; ec.absenceMin = 0; ec.journee = true;
@@ -138,6 +145,7 @@
   }
 
   function absenceTexte(b) {
+    if (b.arriveeManquante) return 'arrivée manquante';
     if (b.journee) return 'journée';
     return b.absences.map(([a, f]) => a + '–' + f).join(' / ');
   }
@@ -199,6 +207,7 @@
           const finie = d < jourISO(maintenant) || heureDe(maintenant) >= r.fermeture;
           nomEtat = finie ? 'sortie manquante' : 'en cours';
         }
+        if (e.arriveeManquante) nomEtat = 'à vérifier';
         retard += e.retard; sup += e.sup; absMin += e.absenceMin; if (e.journee) absJours++;
         lignes.push([dateFr(d), p.nom, arr, sor, dureeTexte(e.minutes), dureeOuVide(e.retard), absenceTexte(e), dureeOuVide(e.sup), nomEtat]);
       }

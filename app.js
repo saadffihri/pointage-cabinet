@@ -365,9 +365,11 @@
       const jours = [];
       const t = { nb: 0, retard: 0, absJ: 0, absMin: 0, sup: 0 };
       for (let d = ecarts.debut; d <= ecarts.fin; d = C.ajouterJours(d, 1)) {
+        if (!p.actif && !pts.some((x) => x.personneId === p.id && x.date === d)) continue;
         const b = C.bilanJour(p, d, pts, etat.absences, etat.r, m);
         t.nb += b.retards.length; t.retard += b.retard; t.absMin += b.absenceMin; t.sup += b.sup; if (b.journee) t.absJ++;
-        if (b.retard || b.journee || b.absences.length || b.sup) jours.push([d, b]);
+        if (b.arriveeManquante) t.aVerifier = (t.aVerifier || 0) + 1;
+        if (b.retard || b.journee || b.absences.length || b.sup || b.arriveeManquante) jours.push([d, b]);
       }
       return { p, t, jours };
     });
@@ -376,6 +378,9 @@
       bilans.map(({ p, t }) => '<tr><td>' + esc(p.nom) + '</td><td class="chiffre">' + (t.nb || '—') + '</td><td class="chiffre">' + v(t.retard, 'retard') +
         '</td><td class="chiffre">' + (t.absJ || t.absMin ? '<span class="abs">' + esc(C.absenceTotal(t.absJ, t.absMin)) + '</span>' : '—') +
         '</td><td class="chiffre">' + v(t.sup, 'sup') + '</td></tr>').join('') + '</table>';
+    const aVerifier = bilans.filter(({ t }) => t.aVerifier);
+    if (aVerifier.length) h += '<div class="alerte">Arrivée manquante (sortie sans arrivée) : ' + aVerifier.map(({ p, t }) => esc(p.nom) + ' (' + t.aVerifier + ' jour' + (t.aVerifier > 1 ? 's' : '') + ')').join(', ') +
+      ' — ces journées ne sont pas jugées tant que l’arrivée n’est pas ajoutée dans l’historique.</div>';
     for (const { p, jours } of bilans) {
       if (!jours.length) continue;
       h += '<h3>' + esc(p.nom) + '</h3><table><tr><th>Jour</th><th>Pointages</th><th>Retard</th><th>Absence</th><th>Heures sup.</th></tr>';
@@ -384,7 +389,8 @@
         h += '<tr><td>' + JOURS[C.versDate(d).getDay()] + ' ' + C.dateFr(d) + '</td><td class="chiffre">' +
           (siens.map((x) => (x.type === 'arrivee' ? '↘ ' : '↗ ') + x.heure).join(' &nbsp; ') || '—') + '</td><td class="chiffre">' +
           (b.retard ? '<span class="retard">' + C.dureeTexte(b.retard) + '</span> <span class="aide">(' + b.retards.map((x) => 'arrivée ' + x.arrivee + ' au lieu de ' + x.debut).join(', ') + ')</span>' : '—') +
-          '</td><td class="chiffre">' + (b.journee || b.absences.length ? '<span class="abs">' + esc(C.absenceTexte(b)) + '</span>' : '—') +
+          '</td><td class="chiffre">' + (b.arriveeManquante ? '<span class="retard">arrivée manquante — à corriger dans l’historique</span>'
+            : b.journee || b.absences.length ? '<span class="abs">' + esc(C.absenceTexte(b)) + '</span>' : '—') +
           '</td><td class="chiffre">' + v(b.sup, 'sup') + '</td></tr>';
       }
       h += '</table>';
@@ -393,8 +399,8 @@
   }
 
   // ---------- Planning du cabinet ----------
-  function vuePlanning() {
-    const pl = etat.r.planning;
+  function vuePlanning(planning) {
+    const pl = planning || etat.r.planning;
     const champ = (j, i, k) => '<input type="time" data-pl="' + j + '|' + i + '|' + k + '" value="' + ((pl[j][i] || [])[k] || '') + '">';
     return '<h3>Horaires du cabinet</h3><p class="aide">Chaque personne suit ces horaires les jours cochés dans sa fiche (onglet « Personnel »). Laissez une plage vide si elle n\'existe pas ; un jour sans plage est un jour fermé.</p>' +
       '<table class="planning"><tr><th>Jour</th><th>Matin (ou journée)</th><th>Après-midi (si coupure)</th></tr>' +
@@ -543,8 +549,7 @@
       };
       $('plDefaut').onclick = () => {
         if (!confirm('Remettre les horaires de départ (lundi à jeudi 9:00–17:00, vendredi 9:00–12:30 et 14:00–18:30, samedi 9:00–13:30) ? Il faudra ensuite enregistrer.')) return;
-        etat.r.planning = JSON.parse(JSON.stringify(C.PLANNING_DEFAUT));
-        const t = $('plTol').value; $('adminCorps').innerHTML = vuePlanning(); $('plTol').value = t; brancher('plan');
+        const t = $('plTol').value; $('adminCorps').innerHTML = vuePlanning(C.PLANNING_DEFAUT); $('plTol').value = t; brancher('plan');
         $('plMsg').textContent = 'Horaires de départ remis : touchez « Enregistrer le planning ».';
       };
     }

@@ -290,3 +290,30 @@ test('sauvegarde : planning et tolérance contrôlés s\'ils sont là', () => {
   const inverse = C.PLANNING_DEFAUT.map((x) => x.slice()); inverse[1] = [['17:00', '09:00']];
   assert.throws(() => C.verifierSauvegarde({ ...s, reglages: { ...R, planning: inverse } }));
 });
+
+test('relecture : rien avant la mise en service', () => {
+  const r = { ...R, depuis: '2026-12-09' };
+  const b = C.bilanJour(KARIM, '2026-12-07', [], [], r, d('2026-12-10'));
+  assert.deepEqual([b.journee, b.absences], [false, []]);
+  const l = C.csv([KARIM], [], [], r, '2026-12-07', '2026-12-09', d('2026-12-10')).slice(1).trim().split('\r\n');
+  assert.ok(l.includes(';Karim (total);;;0:00;;1 j;;'));
+});
+
+test('relecture : sortie sans arrivée = arrivée manquante, pas d\'absence inventée', () => {
+  const e = E([pt('2026-12-07', '17:00', 'sortie')], LUN);
+  assert.equal(e.arriveeManquante, true);
+  assert.deepEqual([e.absences, e.retard], [[], 0]);
+  const e2 = E([pt('2026-12-07', '09:00', 'arrivee'), pt('2026-12-07', '12:00', 'sortie'), pt('2026-12-07', '17:30', 'sortie')], LUN);
+  assert.equal(e2.arriveeManquante, true);
+  assert.deepEqual(e2.absences, []);
+  assert.equal(C.absenceTexte(e2), 'arrivée manquante');
+  const l = C.csv([KARIM], [pt('2026-12-07', '17:00', 'sortie')], [], R, '2026-12-07', '2026-12-07', d('2026-12-08')).slice(1).trim().split('\r\n');
+  assert.ok(l.includes('07/12/2026;Karim;;17:00;0:00;;arrivée manquante;;à vérifier'));
+});
+
+test('relecture : aujourd\'hui, journée finie sans pointage = journée', () => {
+  const b = C.bilanJour(KARIM, '2026-12-07', [], [], R, d('2026-12-07', '17:30'));
+  assert.deepEqual([b.journee, b.absences], [true, []]);
+  const avant = C.bilanJour(KARIM, '2026-12-07', [], [], R, d('2026-12-07', '16:00'));
+  assert.deepEqual([avant.journee, avant.absences], [false, []]);
+});
