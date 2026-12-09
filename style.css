@@ -96,3 +96,5 @@ tr.total td { font-weight: 700; background: #f7f9fb; }
 .retard { color: var(--orange); font-weight: 600; }
 .abs { color: var(--rouge); font-weight: 600; }
 .sup { color: var(--vert); font-weight: 600; }
+.confirm.en-retard { background: var(--orange); color: #fff; }
+.confirm .rappel { display: block; font-size: 30px; font-weight: 600; margin-top: 14px; }

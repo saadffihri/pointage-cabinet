@@ -144,6 +144,20 @@
     return Object.assign({}, e, ec);
   }
 
+  // Rappel montré à la personne quand elle pointe : retard du jour et, depuis le 1er du mois, nombre de
+  // retards et de journées avec une absence (aujourd'hui compris, seulement ce qui est déjà passé).
+  function rappelMois(p, pointages, absences, r, maintenant) {
+    const aujourdHui = jourISO(maintenant);
+    const res = { retardJour: 0, retards: 0, absences: 0 };
+    for (let d = aujourdHui.slice(0, 8) + '01'; d <= aujourdHui; d = ajouterJours(d, 1)) {
+      const b = bilanJour(p, d, pointages, absences, r, maintenant);
+      res.retards += b.retards.length;
+      if (b.journee || b.absences.length) res.absences++;
+      if (d === aujourdHui) res.retardJour = b.retard;
+    }
+    return res;
+  }
+
   function absenceTexte(b) {
     if (b.arriveeManquante) return 'arrivée manquante';
     if (b.journee) return 'journée';
@@ -256,7 +270,7 @@
   const CALC = {
     jourISO, heureDe, ajouterJours, dateFr, dureeTexte, prochainType, doublon, minutes,
     etatJour, semaineDe, exportDu, csv, verifierSauvegarde, versDate, NOMS_ETAT,
-    PLANNING_DEFAUT, plagesDu, ecartsJour, bilanJour, absenceTexte, absenceTotal, planningValable,
+    PLANNING_DEFAUT, plagesDu, ecartsJour, bilanJour, rappelMois, absenceTexte, absenceTotal, planningValable,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else racine.CALC = CALC;

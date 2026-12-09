@@ -317,3 +317,15 @@ test('relecture : aujourd\'hui, journée finie sans pointage = journée', () => 
   const avant = C.bilanJour(KARIM, '2026-12-07', [], [], R, d('2026-12-07', '16:00'));
   assert.deepEqual([avant.journee, avant.absences], [false, []]);
 });
+
+test('rappel du mois au pointage', () => {
+  // décembre 2026 : lundi 07 retard 9:10, mardi 08 sortie 13:00, mercredi 09 absent, jeudi 10 à 9:20 (aujourd'hui)
+  const pts = [pt('2026-12-07', '09:10', 'arrivee'), pt('2026-12-07', '17:00', 'sortie'),
+    pt('2026-12-08', '09:00', 'arrivee'), pt('2026-12-08', '13:00', 'sortie'),
+    pt('2026-12-10', '09:20', 'arrivee')];
+  const r = { ...R, depuis: '2026-12-07' };
+  const m = C.rappelMois(KARIM, pts, [], r, d('2026-12-10', '09:20'));
+  assert.deepEqual(m, { retardJour: 20, retards: 2, absences: 2 });
+  // pas de rappel en début de mois propre
+  assert.deepEqual(C.rappelMois(KARIM, [pt('2026-12-01', '09:00', 'arrivee')], [], r, d('2026-12-01', '09:00')), { retardJour: 0, retards: 0, absences: 0 });
+});

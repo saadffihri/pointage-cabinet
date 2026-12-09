@@ -49,10 +49,11 @@
     preparerExport(du).catch(() => { exportPret = null; });
   }
 
-  function confirmer(texte, heure, classe, duree) {
+  function confirmer(texte, heure, classe, duree, lignes) {
     const c = $('confirm');
     c.className = 'confirm ' + (classe || '');
-    $('confirmTexte').innerHTML = esc(texte) + (heure ? '<span class="h">' + esc(heure) + '</span>' : '');
+    $('confirmTexte').innerHTML = esc(texte) + (heure ? '<span class="h">' + esc(heure) + '</span>' : '') +
+      (lignes || []).map((l) => '<span class="rappel">' + esc(l) + '</span>').join('');
     c.hidden = false;
     clearTimeout(confirmer.t);
     confirmer.t = setTimeout(() => { c.hidden = true; }, duree || 3000);
@@ -68,7 +69,22 @@
       const type = C.prochainType(duJour);
       const heure = C.heureDe(m);
       await D.ajouterPointage({ id: D.id(), personneId: p.id, date: jour, heure, type, t: m.getTime() });
-      confirmer((type === 'arrivee' ? 'Bonjour ' : 'Au revoir ') + p.nom + ' — ' + (type === 'arrivee' ? 'arrivée' : 'sortie') + ' enregistrée', heure, type === 'arrivee' ? '' : 'sortie');
+      if (type === 'arrivee') {
+        // rappel personnel : retard du jour et bilan du mois, montré 5 secondes à la personne qui pointe
+        let lignes = [], classe = '';
+        try {
+          const pts = (await D.pointages(jour.slice(0, 8) + '01', jour)).filter((x) => x.personneId === p.id);
+          const rp = C.rappelMois(p, pts, etat.absences, etat.r, m);
+          if (rp.retardJour) { lignes.push(rp.retardJour + ' min de retard'); classe = 'en-retard'; }
+          if (rp.retards || rp.absences) {
+            lignes.push('Ce mois-ci : ' + rp.retards + ' retard' + (rp.retards > 1 ? 's' : '') + ' · ' +
+              rp.absences + ' absence' + (rp.absences > 1 ? 's' : ''));
+          }
+        } catch (e) { lignes = []; }
+        confirmer('Bonjour ' + p.nom + ' — arrivée enregistrée', heure, classe, lignes.length ? 5000 : 3000, lignes);
+      } else {
+        confirmer('Au revoir ' + p.nom + ' — sortie enregistrée', heure, 'sortie');
+      }
       await dessinerGrille();
     } catch (e) {
       confirmer('Erreur : le pointage n\'a pas été enregistré. Réessayez.', '', 'info', 5000);
