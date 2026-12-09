@@ -60,6 +60,94 @@
     return { etat: passe ? 'absent' : 'pas-arrive', minutes: 0 };
   }
 
+  // ---------- Planning, retards, absences, heures supplémentaires ----------
+  // Indexé par getDay() : 0 = dimanche … 6 = samedi. Une ou deux plages [début, fin] par jour.
+  const PLANNING_DEFAUT = [
+    [], [['09:00', '17:00']], [['09:00', '17:00']], [['09:00', '17:00']], [['09:00', '17:00']],
+    [['09:00', '12:30'], ['14:00', '18:30']], [['09:00', '13:30']],
+  ];
+  const versHeure = (m) => deux(Math.floor(m / 60)) + ':' + deux(m % 60);
+
+  // Plages prévues pour cette personne ce jour-là (aucune : jour non coché, congé, fermeture).
+  function plagesDu(p, date, absences, r) {
+    if (!p.jours.includes(versDate(date).getDay())) return [];
+    if (absences.some((a) => (a.personneId === null || a.personneId === p.id) && dans(a, date))) return [];
+    const planning = Array.isArray(r.planning) ? r.planning : PLANNING_DEFAUT;
+    return planning[versDate(date).getDay()] || [];
+  }
+
+  // Écarts d'une journée. jusqua : minute actuelle si c'est aujourd'hui (rien après n'est jugé), sinon null.
+  // Une arrivée sans sortie compte comme présente jusqu'à la fin de la journée prévue, sans heure sup.
+  function ecartsJour(duJour, plages, tolerance, jusqua) {
+    const tol = tolerance || 0;
+    const fermes = [], ouvertes = [];
+    let debut = null;
+    for (const x of trier(duJour)) {
+      if (x.type === 'arrivee') { if (debut === null) debut = versMinutes(x.heure); }
+      else if (debut !== null) { fermes.push([debut, versMinutes(x.heure)]); debut = null; }
+    }
+    if (debut !== null) ouvertes.push(debut);
+    const fin = plages.length ? versMinutes(plages[plages.length - 1][1]) : null;
+    const presences = fermes.concat(ouvertes.map((a) => [a, Infinity]));
+    const res = { retard: 0, retards: [], absences: [], absenceMin: 0, journee: false, sup: 0 };
+
+    // Heures sup. : présence fermée après la fin de la dernière plage (toute la présence si rien n'est prévu).
+    for (const [a, b] of fermes) res.sup += Math.max(0, b - Math.max(a, fin === null ? -Infinity : fin));
+    if (fin === null) return res;
+
+    for (const [d0, f0] of plages) {
+      const S = versMinutes(d0), F = versMinutes(f0);
+      const dedans = presences.map(([a, b]) => [Math.max(a, S), Math.min(b, F)]).filter(([a, b]) => a < b)
+        .sort((u, v) => u[0] - v[0]);
+      // trous de la plage où la personne n'est pas là
+      const trous = [];
+      let curseur = S;
+      for (const [a, b] of dedans) { if (a > curseur) trous.push([curseur, a]); curseur = Math.max(curseur, b); }
+      if (curseur < F) trous.push([curseur, F]);
+      for (const [a, b] of trous) {
+        const fini = jusqua === null || jusqua === undefined || b <= jusqua;
+        const revenue = dedans.some(([x]) => x >= b); // la personne est là après ce trou
+        if (!fini && !revenue) continue; // sortie ou pas encore arrivée : peut encore venir
+        if (b - a <= tol) continue;
+        if (a === S && revenue) {
+          res.retard += b - a;
+          res.retards.push({ debut: d0, arrivee: versHeure(b), minutes: b - a });
+        } else {
+          res.absences.push([versHeure(a), versHeure(b)]);
+          res.absenceMin += b - a;
+        }
+      }
+    }
+    return res;
+  }
+
+  // État du jour + écarts au planning. Journée sans aucun pointage alors qu'elle était prévue : « journée ».
+  function bilanJour(p, date, pointages, absences, r, maintenant) {
+    const e = etatJour(p, date, pointages, absences, r, maintenant);
+    const duJour = pointages.filter((x) => x.personneId === p.id && x.date === date);
+    const plages = plagesDu(p, date, absences, r);
+    const aujourdHui = jourISO(maintenant);
+    if (date > aujourdHui) return Object.assign({}, e, { retard: 0, retards: [], absences: [], absenceMin: 0, journee: false, sup: 0 });
+    const jusqua = date === aujourdHui ? maintenant.getHours() * 60 + maintenant.getMinutes() : null;
+    const ec = ecartsJour(duJour, plages, r.tolerance, jusqua);
+    if (e.etat === 'absent') {
+      if (!plages.length) return Object.assign({}, e, ec, { etat: 'non-prevu' }); // jour sans plage au planning
+      ec.absences = []; ec.absenceMin = 0; ec.journee = true;
+    }
+    return Object.assign({}, e, ec);
+  }
+
+  function absenceTexte(b) {
+    if (b.journee) return 'journée';
+    return b.absences.map(([a, f]) => a + '–' + f).join(' / ');
+  }
+  function absenceTotal(jours, minutesAbs) {
+    const h = minutesAbs ? dureeTexte(minutesAbs) : '';
+    if (jours && h) return jours + ' j + ' + h;
+    return jours ? jours + ' j' : h;
+  }
+  const dureeOuVide = (m) => (m ? dureeTexte(m) : '');
+
   function semaineDe(iso) {
     const jour = versDate(iso).getDay(); // 0 = dimanche
     const debut = ajouterJours(iso, -((jour + 6) % 7));
@@ -93,13 +181,13 @@
   }
 
   function csv(personnes, pointages, absences, r, debut, fin, maintenant) {
-    const lignes = [['Date', 'Nom', 'Arrivée', 'Sortie', 'Durée', 'État']];
+    const lignes = [['Date', 'Nom', 'Arrivée', 'Sortie', 'Durée', 'Retard', 'Absence', 'Heures sup.', 'État']];
     for (const p of personnes) {
       const siens = pointages.filter((x) => x.personneId === p.id && !x.supprime && x.date >= debut && x.date <= fin);
       if (!p.actif && !siens.length) continue;
-      let total = 0;
+      let total = 0, retard = 0, absJours = 0, absMin = 0, sup = 0;
       for (let d = debut; d <= fin; d = ajouterJours(d, 1)) {
-        const e = etatJour(p, d, siens, absences, r, maintenant);
+        const e = bilanJour(p, d, siens, absences, r, maintenant);
         if (e.etat === 'non-prevu') continue;
         if (!p.actif && !siens.some((x) => x.date === d)) continue;
         const duJour = trier(siens.filter((x) => x.date === d));
@@ -111,9 +199,10 @@
           const finie = d < jourISO(maintenant) || heureDe(maintenant) >= r.fermeture;
           nomEtat = finie ? 'sortie manquante' : 'en cours';
         }
-        lignes.push([dateFr(d), p.nom, arr, sor, dureeTexte(e.minutes), nomEtat]);
+        retard += e.retard; sup += e.sup; absMin += e.absenceMin; if (e.journee) absJours++;
+        lignes.push([dateFr(d), p.nom, arr, sor, dureeTexte(e.minutes), dureeOuVide(e.retard), absenceTexte(e), dureeOuVide(e.sup), nomEtat]);
       }
-      lignes.push(['', p.nom + ' (total)', '', '', dureeTexte(total), '']);
+      lignes.push(['', p.nom + ' (total)', '', '', dureeTexte(total), dureeOuVide(retard), absenceTotal(absJours, absMin), dureeOuVide(sup), '']);
     }
     return '﻿' + lignes.map((l) => l.map(champ).join(';')).join('\r\n') + '\r\n';
   }
@@ -143,11 +232,22 @@
     if (!r || typeof r !== 'object' || !HEURE.test(r.fermeture) || !Number.isInteger(r.jourExport) ||
       r.jourExport < 0 || r.jourExport > 6 || !(r.dernierExport === null || JOUR.test(r.dernierExport)) ||
       !(r.depuis === null || r.depuis === undefined || JOUR.test(r.depuis))) non('réglages');
+    if (r.planning !== undefined && !planningValable(r.planning)) non('planning');
+    if (r.tolerance !== undefined && !(Number.isInteger(r.tolerance) && r.tolerance >= 0 && r.tolerance <= 120)) non('tolérance');
+  }
+
+  // 7 jours, 0 à 2 plages chacun, heures HH:MM, début < fin, la seconde plage après la première.
+  function planningValable(pl) {
+    const H = /^([01]\d|2[0-3]):[0-5]\d$/;
+    return Array.isArray(pl) && pl.length === 7 && pl.every((j) => Array.isArray(j) && j.length <= 2 &&
+      j.every((x) => Array.isArray(x) && x.length === 2 && H.test(x[0]) && H.test(x[1]) && x[0] < x[1]) &&
+      (j.length < 2 || j[0][1] <= j[1][0]));
   }
 
   const CALC = {
     jourISO, heureDe, ajouterJours, dateFr, dureeTexte, prochainType, doublon, minutes,
     etatJour, semaineDe, exportDu, csv, verifierSauvegarde, versDate, NOMS_ETAT,
+    PLANNING_DEFAUT, plagesDu, ecartsJour, bilanJour, absenceTexte, absenceTotal, planningValable,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else racine.CALC = CALC;

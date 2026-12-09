@@ -121,10 +121,10 @@ test('csv', () => {
   const txt = C.csv([KARIM], pts, [], R, '2026-12-07', '2026-12-09', d('2026-12-10', '09:00'));
   assert.ok(txt.startsWith('﻿'));
   const l = txt.slice(1).trim().split('\r\n');
-  assert.equal(l[0], 'Date;Nom;Arrivée;Sortie;Durée;État');
-  assert.ok(l.includes('07/12/2026;Karim;;;0:00;absent'));
-  assert.ok(l.includes('08/12/2026;Karim;08:00;16:30;8:30;présent'));
-  assert.ok(l.includes(';Karim (total);;;8:30;'));
+  assert.equal(l[0], 'Date;Nom;Arrivée;Sortie;Durée;Retard;Absence;Heures sup.;État');
+  assert.ok(l.includes('07/12/2026;Karim;;;0:00;;journée;;absent'));
+  assert.ok(l.includes('08/12/2026;Karim;08:00;16:30;8:30;;16:30–17:00;;présent'));
+  assert.ok(l.includes(';Karim (total);;;8:30;;2 j + 0:30;;'));
 });
 
 test('csv : plusieurs paires sur une journée, personne inactive avec pointages, semaine vide', () => {
@@ -133,8 +133,8 @@ test('csv : plusieurs paires sur une journée, personne inactive avec pointages,
     pt('2026-12-08', '13:00', 'arrivee'), pt('2026-12-08', '17:00', 'sortie'),
     pt('2026-12-08', '09:00', 'arrivee', 'z'), pt('2026-12-08', '10:00', 'sortie', 'z')];
   const l = C.csv([KARIM, ancien], pts, [], R, '2026-12-08', '2026-12-08', d('2026-12-10')).slice(1).trim().split('\r\n');
-  assert.ok(l.includes('08/12/2026;Karim;08:00 / 13:00;12:00 / 17:00;8:00;présent'));
-  assert.ok(l.includes('08/12/2026;Zoé;09:00;10:00;1:00;présent'));
+  assert.ok(l.includes('08/12/2026;Karim;08:00 / 13:00;12:00 / 17:00;8:00;;12:00–13:00;;présent'));
+  assert.ok(l.includes('08/12/2026;Zoé;09:00;10:00;1:00;;10:00–17:00;;présent'));
   const ancien2 = C.csv([ancien], [], [], R, '2026-12-08', '2026-12-08', d('2026-12-10'));
   assert.equal(ancien2.slice(1).trim().split('\r\n').length, 1); // inactive sans pointage : rien
   const vide = C.csv([KARIM], [], [], R, '2026-12-07', '2026-12-13', d('2026-12-14')).slice(1).trim().split('\r\n');
@@ -150,9 +150,9 @@ test('csv : point-virgule ou guillemet dans un nom', () => {
 test('csv : arrivée sans sortie', () => {
   const pts = [pt('2026-12-08', '08:00', 'arrivee')];
   const apres = C.csv([KARIM], pts, [], R, '2026-12-08', '2026-12-08', d('2026-12-08', '19:30')).slice(1).trim().split('\r\n');
-  assert.ok(apres.includes('08/12/2026;Karim;08:00;;0:00;sortie manquante'));
+  assert.ok(apres.includes('08/12/2026;Karim;08:00;;0:00;;;;sortie manquante'));
   const pendant = C.csv([KARIM], pts, [], R, '2026-12-08', '2026-12-08', d('2026-12-08', '10:00')).slice(1).trim().split('\r\n');
-  assert.ok(pendant.includes('08/12/2026;Karim;08:00;;0:00;en cours'));
+  assert.ok(pendant.includes('08/12/2026;Karim;08:00;;0:00;;;;en cours'));
 });
 
 test('dureeTexte', () => {
@@ -178,4 +178,115 @@ test('verifierSauvegarde : accepte une sauvegarde correcte, refuse le reste', ()
     { ...bonne, reglages: { ...R, fermeture: '7h' } },
   ];
   for (const m of mauvaises) assert.throws(() => C.verifierSauvegarde(m), /sauvegarde/i);
+});
+
+// ---------- Planning, retards, absences, heures sup. ----------
+// 2026-12-07 lundi, 2026-12-11 vendredi, 2026-12-12 samedi, 2026-12-13 dimanche
+const LUN = [['09:00', '17:00']], VEN = [['09:00', '12:30'], ['14:00', '18:30']];
+const E = (pts, plages, tol = 0, jusqua = null) => C.ecartsJour(pts, plages, tol, jusqua);
+
+test('planning de départ', () => {
+  assert.deepEqual(C.PLANNING_DEFAUT[0], []);
+  for (const j of [1, 2, 3, 4]) assert.deepEqual(C.PLANNING_DEFAUT[j], LUN);
+  assert.deepEqual(C.PLANNING_DEFAUT[5], VEN);
+  assert.deepEqual(C.PLANNING_DEFAUT[6], [['09:00', '13:30']]);
+});
+
+test('ecartsJour : à l\'heure, retard, sortie avant l\'heure', () => {
+  const ok = E([pt('2026-12-07', '09:00', 'arrivee'), pt('2026-12-07', '17:00', 'sortie')], LUN);
+  assert.deepEqual([ok.retard, ok.absences, ok.sup], [0, [], 0]);
+  const tard = E([pt('2026-12-07', '09:10', 'arrivee'), pt('2026-12-07', '17:00', 'sortie')], LUN);
+  assert.equal(tard.retard, 10);
+  assert.deepEqual(tard.retards, [{ debut: '09:00', arrivee: '09:10', minutes: 10 }]);
+  const tot = E([pt('2026-12-07', '09:00', 'arrivee'), pt('2026-12-07', '13:00', 'sortie')], LUN);
+  assert.deepEqual(tot.absences, [['13:00', '17:00']]);
+  assert.equal(tot.absenceMin, 240);
+  const dix = E([pt('2026-12-07', '09:00', 'arrivee'), pt('2026-12-07', '10:00', 'sortie')], LUN);
+  assert.deepEqual(dix.absences, [['10:00', '17:00']]);
+});
+
+test('ecartsJour : vendredi', () => {
+  const sansRetour = E([pt('2026-12-11', '09:00', 'arrivee'), pt('2026-12-11', '12:30', 'sortie')], VEN);
+  assert.deepEqual(sansRetour.absences, [['14:00', '18:30']]);
+  assert.equal(sansRetour.retard, 0);
+  const retour = E([pt('2026-12-11', '09:00', 'arrivee'), pt('2026-12-11', '12:30', 'sortie'),
+    pt('2026-12-11', '14:20', 'arrivee'), pt('2026-12-11', '18:30', 'sortie')], VEN);
+  assert.equal(retour.retard, 20);
+  assert.deepEqual(retour.retards, [{ debut: '14:00', arrivee: '14:20', minutes: 20 }]);
+  const seize = E([pt('2026-12-11', '09:00', 'arrivee'), pt('2026-12-11', '12:30', 'sortie'),
+    pt('2026-12-11', '14:00', 'arrivee'), pt('2026-12-11', '16:00', 'sortie')], VEN);
+  assert.deepEqual(seize.absences, [['16:00', '18:30']]);
+  const midi = E([pt('2026-12-11', '09:00', 'arrivee'), pt('2026-12-11', '12:00', 'sortie')], VEN);
+  assert.deepEqual(midi.absences, [['12:00', '12:30'], ['14:00', '18:30']]);
+  const resteMidi = E([pt('2026-12-11', '09:00', 'arrivee'), pt('2026-12-11', '18:30', 'sortie')], VEN);
+  assert.deepEqual([resteMidi.retard, resteMidi.absences, resteMidi.sup], [0, [], 0]);
+});
+
+test('ecartsJour : heures supplémentaires (après la fin seulement)', () => {
+  const tard = E([pt('2026-12-07', '09:00', 'arrivee'), pt('2026-12-07', '17:45', 'sortie')], LUN);
+  assert.equal(tard.sup, 45);
+  const tot = E([pt('2026-12-07', '08:30', 'arrivee'), pt('2026-12-07', '17:00', 'sortie')], LUN);
+  assert.deepEqual([tot.sup, tot.retard], [0, 0]);
+  const retardEtSup = E([pt('2026-12-07', '09:30', 'arrivee'), pt('2026-12-07', '18:00', 'sortie')], LUN);
+  assert.deepEqual([retardEtSup.retard, retardEtSup.sup], [30, 60]);
+  const nonPrevu = E([pt('2026-12-13', '10:00', 'arrivee'), pt('2026-12-13', '12:15', 'sortie')], []);
+  assert.deepEqual([nonPrevu.sup, nonPrevu.retard, nonPrevu.absences], [135, 0, []]);
+});
+
+test('ecartsJour : tolérance, désordre, arrivée sans sortie, journée en cours', () => {
+  assert.equal(E([pt('2026-12-07', '09:04', 'arrivee'), pt('2026-12-07', '17:00', 'sortie')], LUN, 5).retard, 0);
+  assert.equal(E([pt('2026-12-07', '09:06', 'arrivee'), pt('2026-12-07', '17:00', 'sortie')], LUN, 5).retard, 6);
+  assert.deepEqual(E([pt('2026-12-07', '09:00', 'arrivee'), pt('2026-12-07', '16:57', 'sortie')], LUN, 5).absences, []);
+  const desordre = E([pt('2026-12-07', '17:00', 'sortie'), pt('2026-12-07', '09:10', 'arrivee')], LUN);
+  assert.equal(desordre.retard, 10);
+  const ouverte = E([pt('2026-12-07', '09:00', 'arrivee')], LUN);
+  assert.deepEqual([ouverte.retard, ouverte.absences, ouverte.sup], [0, [], 0]);
+  // aujourd'hui à 11:00, sortie à 10:00 : peut encore revenir
+  const enCours = E([pt('2026-12-07', '09:00', 'arrivee'), pt('2026-12-07', '10:00', 'sortie')], LUN, 0, 11 * 60);
+  assert.deepEqual(enCours.absences, []);
+  // aujourd'hui à 9:30, pas encore arrivée : rien encore
+  assert.deepEqual(E([], LUN, 0, 9 * 60 + 30).absences, []);
+  // revenue à 10:30, aujourd'hui 11:00 : l'absence 10:00–10:30 est passée
+  const revenue = E([pt('2026-12-07', '09:00', 'arrivee'), pt('2026-12-07', '10:00', 'sortie'),
+    pt('2026-12-07', '10:30', 'arrivee')], LUN, 0, 11 * 60);
+  assert.deepEqual(revenue.absences, [['10:00', '10:30']]);
+  const supp = pt('2026-12-07', '09:00', 'arrivee'); supp.supprime = true;
+  assert.equal(E([supp, pt('2026-12-07', '09:20', 'arrivee'), pt('2026-12-07', '17:00', 'sortie')], LUN).retard, 20);
+});
+
+test('plagesDu et bilanJour', () => {
+  const r = { ...R, planning: C.PLANNING_DEFAUT, tolerance: 0 };
+  assert.deepEqual(C.plagesDu(KARIM, '2026-12-07', [], r), LUN);
+  assert.deepEqual(C.plagesDu(KARIM, '2026-12-12', [], r), []); // samedi non coché
+  assert.deepEqual(C.plagesDu(KARIM, '2026-12-07', [{ id: 'a', personneId: 'k', debut: '2026-12-07', fin: '2026-12-07' }], r), []);
+  assert.deepEqual(C.plagesDu(KARIM, '2026-12-07', [], R), LUN); // réglages sans planning : planning de départ
+  const absent = C.bilanJour(KARIM, '2026-12-07', [], [], r, d('2026-12-08'));
+  assert.equal(absent.journee, true);
+  const samedi = C.bilanJour(KARIM, '2026-12-12', [pt('2026-12-12', '09:00', 'arrivee'), pt('2026-12-12', '11:00', 'sortie')], [], r, d('2026-12-14'));
+  assert.equal(samedi.sup, 120);
+  const ajd = C.bilanJour(KARIM, '2026-12-07', [pt('2026-12-07', '09:00', 'arrivee'), pt('2026-12-07', '10:00', 'sortie')], [], r, d('2026-12-07', '11:00'));
+  assert.deepEqual(ajd.absences, []);
+  assert.equal(C.absenceTexte({ journee: true, absences: [] }), 'journée');
+  assert.equal(C.absenceTexte({ journee: false, absences: [['12:00', '12:30'], ['14:00', '18:30']] }), '12:00–12:30 / 14:00–18:30');
+});
+
+test('csv : retard, absence, heures sup.', () => {
+  const pts = [pt('2026-12-07', '09:10', 'arrivee'), pt('2026-12-07', '13:00', 'sortie'),
+    pt('2026-12-08', '09:00', 'arrivee'), pt('2026-12-08', '18:00', 'sortie')];
+  const l = C.csv([KARIM], pts, [], R, '2026-12-07', '2026-12-09', d('2026-12-10')).slice(1).trim().split('\r\n');
+  assert.equal(l[0], 'Date;Nom;Arrivée;Sortie;Durée;Retard;Absence;Heures sup.;État');
+  assert.ok(l.includes('07/12/2026;Karim;09:10;13:00;3:50;0:10;13:00–17:00;;présent'));
+  assert.ok(l.includes('08/12/2026;Karim;09:00;18:00;9:00;;;1:00;présent'));
+  assert.ok(l.includes('09/12/2026;Karim;;;0:00;;journée;;absent'));
+  assert.ok(l.includes(';Karim (total);;;12:50;0:10;1 j + 4:00;1:00;'));
+});
+
+test('sauvegarde : planning et tolérance contrôlés s\'ils sont là', () => {
+  const s = { version: 1, application: 'pointage-cabinet', personnes: [], pointages: [], absences: [], reglages: { ...R } };
+  assert.doesNotThrow(() => C.verifierSauvegarde(s));
+  assert.doesNotThrow(() => C.verifierSauvegarde({ ...s, reglages: { ...R, planning: C.PLANNING_DEFAUT, tolerance: 5 } }));
+  assert.throws(() => C.verifierSauvegarde({ ...s, reglages: { ...R, planning: [[['9h', '17:00']]] } }));
+  assert.throws(() => C.verifierSauvegarde({ ...s, reglages: { ...R, planning: C.PLANNING_DEFAUT, tolerance: -1 } }));
+  const inverse = C.PLANNING_DEFAUT.map((x) => x.slice()); inverse[1] = [['17:00', '09:00']];
+  assert.throws(() => C.verifierSauvegarde({ ...s, reglages: { ...R, planning: inverse } }));
 });
