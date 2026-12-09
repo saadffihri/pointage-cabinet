@@ -53,10 +53,11 @@
     return p;
   }
 
-  const DEFAUT = { email: '', jourExport: 5, fermeture: '19:00', codes: false, mdp: null, dernierExport: null, depuis: null };
+  const DEFAUT = { email: '', jourExport: 5, fermeture: '19:00', codes: false, mdp: null, dernierExport: null, depuis: null,
+    planning: window.CALC.PLANNING_DEFAUT, tolerance: 0 };
   async function reglages() {
     const r = await req(magasin('reglages', 'readonly').get('r'));
-    return Object.assign({}, DEFAUT, r || {});
+    return JSON.parse(JSON.stringify(Object.assign({}, DEFAUT, r || {})));
   }
   const garderReglages = (r) => req(magasin('reglages', 'readwrite').put(r, 'r'));
 

@@ -20,16 +20,16 @@ input, select { font: inherit; font-size: 18px; padding: 10px 12px; border: 1px 
 .bandeau { display: block; margin: 8px 28px; width: calc(100% - 56px); padding: 16px; border: 0; border-radius: 14px;
   background: var(--orange); color: #fff; font-size: 20px; font-weight: 600; }
 
-.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; padding: 16px 28px 110px; }
-.nom { border: 0; border-radius: 20px; background: var(--carte); min-height: 150px; padding: 18px; text-align: center;
-  box-shadow: 0 2px 6px rgba(20, 40, 70, .08); display: flex; flex-direction: column; justify-content: center; gap: 10px;
-  border-bottom: 8px solid var(--gris); transition: transform .08s; }
-.nom:active { transform: scale(.97); }
+.grille { display: flex; flex-direction: column; gap: 14px; padding: 16px 28px 110px; }
+.nom { width: 100%; border: 0; border-radius: 18px; background: var(--carte); min-height: 92px; padding: 16px 28px; text-align: left;
+  box-shadow: 0 2px 6px rgba(20, 40, 70, .08); display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  border-left: 10px solid var(--gris); transition: transform .08s; }
+.nom:active { transform: scale(.99); }
 .nom .n { font-size: 28px; font-weight: 700; }
-.nom .e { font-size: 18px; color: var(--doux); }
-.nom.present { border-bottom-color: var(--vert); background: var(--vertc); }
+.nom .e { font-size: 20px; color: var(--doux); text-align: right; }
+.nom.present { border-left-color: var(--vert); background: var(--vertc); }
 .nom.present .e { color: var(--vert); font-weight: 600; }
-.nom.parti { border-bottom-color: var(--bleu); }
+.nom.parti { border-left-color: var(--bleu); }
 .nom.conge, .nom.ferme, .nom.non-prevu { opacity: .6; }
 .vide { text-align: center; font-size: 22px; color: var(--doux); padding: 60px 30px; }
 
@@ -90,3 +90,9 @@ tr.total td { font-weight: 700; background: #f7f9fb; }
 .jours { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .jours label { border: 1px solid #c5ccd6; border-radius: 8px; padding: 6px 10px; background: #fff; }
 .inactif { opacity: .55; }
+.planning td { white-space: nowrap; }
+.planning input[type=time] { font-size: 17px; padding: 6px 8px; }
+.chiffre { font-variant-numeric: tabular-nums; }
+.retard { color: var(--orange); font-weight: 600; }
+.abs { color: var(--rouge); font-weight: 600; }
+.sup { color: var(--vert); font-weight: 600; }
