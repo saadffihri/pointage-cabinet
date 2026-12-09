@@ -153,9 +153,49 @@
       const b = bilanJour(p, d, pointages, absences, r, maintenant);
       res.retards += b.retards.length;
       if (b.journee || b.absences.length) res.absences++;
-      if (d === aujourdHui) res.retardJour = b.retard;
+      // retard de l'arrivée qui vient d'être pointée (pas celui du matin au retour de la pause)
+      if (d === aujourdHui) res.retardJour = b.retards.filter((x) => x.arrivee === heureDe(maintenant)).reduce((t, x) => t + x.minutes, 0);
     }
     return res;
+  }
+
+  // ---------- Messages montrés à la personne quand elle pointe ----------
+  function dureeParlee(min) {
+    if (min < 60) return min + ' min';
+    return Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + deux(min % 60) : '');
+  }
+  const pluriel = (n, mot) => n + ' ' + mot + (n > 1 ? 's' : '');
+
+  function messageArrivee(nom, heure, dejaSortie, rappel) {
+    const titre = dejaSortie ? 'Bon retour, ' + nom + ' !' : 'Bonjour ' + nom + ' !';
+    if (!rappel.retardJour) {
+      return { titre, lignes: [versMinutes(heure) >= 13 * 60 ? 'Bon après-midi !' : 'Bonne journée !'], classe: '', duree: 3000 };
+    }
+    return { titre, lignes: [dureeParlee(rappel.retardJour) + ' de retard',
+      'Ce mois-ci : ' + pluriel(rappel.retards, 'retard') + ' · ' + pluriel(rappel.absences, 'absence')], classe: 'en-retard', duree: 5000 };
+  }
+
+  function messageSortie(nom, heure, plages, tolerance) {
+    const h = versMinutes(heure), tol = tolerance || 0;
+    const auRevoir = () => ({ titre: 'Merci pour votre journée, ' + nom + ' !',
+      lignes: [h >= 17 * 60 ? 'Bonne soirée !' : 'Bonne fin de journée !'], classe: 'sortie', duree: 3000 });
+    const pause = { titre: 'Bon appétit, ' + nom + ' !', lignes: ["À tout à l'heure."], classe: 'sortie', duree: 3000 };
+    if (!plages.length) return { titre: 'Merci, ' + nom + ' !', lignes: ['Bonne fin de journée !'], classe: 'sortie', duree: 3000 };
+    const p = plages.map(([a, b]) => [versMinutes(a), versMinutes(b), b]);
+    for (let i = 0; i < p.length; i++) {
+      const [S, F, fTexte] = p[i];
+      if (h > S && h < F) {
+        if (F - h > tol) {
+          return { titre: 'Au revoir ' + nom, lignes: ['Sortie anticipée : ' + dureeParlee(F - h) + ' avant ' + fTexte, 'Bonne fin de journée.'],
+            classe: 'en-retard', duree: 5000 };
+        }
+        return i === p.length - 1 ? auRevoir() : pause;
+      }
+    }
+    const fin = p[p.length - 1][1];
+    if (h >= fin) return auRevoir();
+    if (h >= p[0][1]) return pause; // entre deux plages
+    return { titre: 'Au revoir ' + nom, lignes: ['Bonne journée.'], classe: 'sortie', duree: 3000 };
   }
 
   function absenceTexte(b) {
@@ -270,7 +310,7 @@
   const CALC = {
     jourISO, heureDe, ajouterJours, dateFr, dureeTexte, prochainType, doublon, minutes,
     etatJour, semaineDe, exportDu, csv, verifierSauvegarde, versDate, NOMS_ETAT,
-    PLANNING_DEFAUT, plagesDu, ecartsJour, bilanJour, rappelMois, absenceTexte, absenceTotal, planningValable,
+    PLANNING_DEFAUT, plagesDu, ecartsJour, bilanJour, rappelMois, messageArrivee, messageSortie, absenceTexte, absenceTotal, planningValable,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = CALC;
   else racine.CALC = CALC;

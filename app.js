@@ -69,22 +69,21 @@
       const type = C.prochainType(duJour);
       const heure = C.heureDe(m);
       await D.ajouterPointage({ id: D.id(), personneId: p.id, date: jour, heure, type, t: m.getTime() });
-      if (type === 'arrivee') {
-        // rappel personnel : retard du jour et bilan du mois, montré 5 secondes à la personne qui pointe
-        let lignes = [], classe = '';
-        try {
+      // Message personnel : bonjour (retard du jour et bilan du mois si elle est en retard), ou au revoir
+      // (sortie anticipée signalée). Le pointage est déjà enregistré : une erreur ici ne donne qu'un message simple.
+      let msg;
+      try {
+        if (type === 'arrivee') {
           const pts = (await D.pointages(jour.slice(0, 8) + '01', jour)).filter((x) => x.personneId === p.id);
-          const rp = C.rappelMois(p, pts, etat.absences, etat.r, m);
-          if (rp.retardJour) { lignes.push(rp.retardJour + ' min de retard'); classe = 'en-retard'; }
-          if (rp.retards || rp.absences) {
-            lignes.push('Ce mois-ci : ' + rp.retards + ' retard' + (rp.retards > 1 ? 's' : '') + ' · ' +
-              rp.absences + ' absence' + (rp.absences > 1 ? 's' : ''));
-          }
-        } catch (e) { lignes = []; }
-        confirmer('Bonjour ' + p.nom + ' — arrivée enregistrée', heure, classe, lignes.length ? 5000 : 3000, lignes);
-      } else {
-        confirmer('Au revoir ' + p.nom + ' — sortie enregistrée', heure, 'sortie');
+          const dejaSortie = duJour.some((x) => !x.supprime && x.type === 'sortie');
+          msg = C.messageArrivee(p.nom, heure, dejaSortie, C.rappelMois(p, pts, etat.absences, etat.r, m));
+        } else {
+          msg = C.messageSortie(p.nom, heure, C.plagesDu(p, jour, etat.absences, etat.r), etat.r.tolerance);
+        }
+      } catch (e) {
+        msg = type === 'arrivee' ? { titre: 'Bonjour ' + p.nom + ' !', lignes: [], classe: '' } : { titre: 'Au revoir ' + p.nom, lignes: [], classe: 'sortie' };
       }
+      confirmer(msg.titre, heure, msg.classe, msg.duree, msg.lignes);
       await dessinerGrille();
     } catch (e) {
       confirmer('Erreur : le pointage n\'a pas été enregistré. Réessayez.', '', 'info', 5000);

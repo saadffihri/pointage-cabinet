@@ -21,7 +21,7 @@ Le jour de l'export (vendredi par défaut), après l'heure de fermeture, un band
 - Onglet « Planning » : horaires du cabinet pour chaque jour (une plage, ou deux avec la coupure du midi) et tolérance en minutes. Au départ : lundi à jeudi 9:00–17:00, vendredi 9:00–12:30 et 14:00–18:30, samedi 9:00–13:30. Chaque personne suit ces horaires les jours cochés dans sa fiche.
 - Onglet « Retards et heures sup. » : pour la période choisie, retards (arrivée après le début d'une plage), absences données en plage horaire (« 13:00–17:00 », ou « journée »), heures supplémentaires (temps passé après la fin de la journée prévue ; toute une journée travaillée non prévue).
 - Le fichier Excel contient aussi ces trois colonnes.
-- À l'arrivée, la personne voit 5 secondes son retard du jour et, depuis le 1er du mois, son nombre de retards et de jours avec une absence (écran orange en cas de retard). Rien n'est affiché en permanence sous les noms.
+- Messages au pointage : « Bonjour … ! Bonne journée ! » ; en retard (écran orange, 5 s) : retard de ce pointage et, depuis le 1er du mois, nombre de retards et de jours avec une absence ; au départ « Merci pour votre journée … ! », « Bon appétit … ! » à la pause, « Sortie anticipée : 45 min avant 17:00 » (écran orange) si elle part avant l'heure. Rien n'est affiché en permanence sous les noms.
 
 ## Sauvegarde
 Réglages → « Télécharger une sauvegarde » de temps en temps, et la ranger ailleurs. Si la tablette est perdue ou réinitialisée, « Restaurer une sauvegarde » sur la nouvelle tablette remet tout (mot de passe compris).

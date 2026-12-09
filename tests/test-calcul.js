@@ -329,3 +329,39 @@ test('rappel du mois au pointage', () => {
   // pas de rappel en début de mois propre
   assert.deepEqual(C.rappelMois(KARIM, [pt('2026-12-01', '09:00', 'arrivee')], [], r, d('2026-12-01', '09:00')), { retardJour: 0, retards: 0, absences: 0 });
 });
+
+test('messages : arrivée', () => {
+  const rien = { retardJour: 0, retards: 0, absences: 0 };
+  assert.deepEqual(C.messageArrivee('Amina', '08:58', false, rien),
+    { titre: 'Bonjour Amina !', lignes: ['Bonne journée !'], classe: '', duree: 3000 });
+  assert.deepEqual(C.messageArrivee('Amina', '14:00', true, rien).titre, 'Bon retour, Amina !');
+  assert.deepEqual(C.messageArrivee('Amina', '14:00', true, rien).lignes, ['Bon après-midi !']);
+  assert.deepEqual(C.messageArrivee('Amina', '09:12', false, { retardJour: 12, retards: 2, absences: 1 }),
+    { titre: 'Bonjour Amina !', lignes: ['12 min de retard', 'Ce mois-ci : 2 retards · 1 absence'], classe: 'en-retard', duree: 5000 });
+  assert.deepEqual(C.messageArrivee('Amina', '10:30', false, { retardJour: 90, retards: 1, absences: 0 }).lignes,
+    ['1 h 30 de retard', 'Ce mois-ci : 1 retard · 0 absence']);
+});
+
+test('messages : sortie', () => {
+  assert.deepEqual(C.messageSortie('Amina', '17:00', LUN, 0),
+    { titre: 'Merci pour votre journée, Amina !', lignes: ['Bonne soirée !'], classe: 'sortie', duree: 3000 });
+  assert.deepEqual(C.messageSortie('Amina', '17:30', LUN, 0).lignes, ['Bonne soirée !']); // pas de phrase sur les minutes en plus (choix du clinicien)
+  assert.deepEqual(C.messageSortie('Amina', '13:30', [['09:00', '13:30']], 0).lignes, ['Bonne fin de journée !']);
+  assert.deepEqual(C.messageSortie('Amina', '12:30', VEN, 0),
+    { titre: 'Bon appétit, Amina !', lignes: ['À tout à l\'heure.'], classe: 'sortie', duree: 3000 });
+  assert.deepEqual(C.messageSortie('Amina', '16:15', LUN, 0),
+    { titre: 'Au revoir Amina', lignes: ['Sortie anticipée : 45 min avant 17:00', 'Bonne fin de journée.'], classe: 'en-retard', duree: 5000 });
+  assert.deepEqual(C.messageSortie('Amina', '12:00', VEN, 0).lignes[0], 'Sortie anticipée : 30 min avant 12:30');
+  assert.deepEqual(C.messageSortie('Amina', '10:00', LUN, 0).lignes[0], 'Sortie anticipée : 7 h avant 17:00');
+  assert.equal(C.messageSortie('Amina', '16:57', LUN, 5).titre, 'Merci pour votre journée, Amina !'); // dans la tolérance
+  assert.deepEqual(C.messageSortie('Amina', '12:00', [], 0),
+    { titre: 'Merci, Amina !', lignes: ['Bonne fin de journée !'], classe: 'sortie', duree: 3000 });
+});
+
+test("rappel : retard de ce pointage seulement (retour à l'heure après un retard le matin)", () => {
+  const r = { ...R, depuis: '2026-12-11' };
+  const pts = [pt('2026-12-11', '09:10', 'arrivee'), pt('2026-12-11', '12:30', 'sortie'), pt('2026-12-11', '14:00', 'arrivee')];
+  assert.equal(C.rappelMois(KARIM, pts, [], r, d('2026-12-11', '14:00')).retardJour, 0);
+  const tard = [pt('2026-12-11', '09:00', 'arrivee'), pt('2026-12-11', '12:30', 'sortie'), pt('2026-12-11', '14:20', 'arrivee')];
+  assert.equal(C.rappelMois(KARIM, tard, [], r, d('2026-12-11', '14:20')).retardJour, 20);
+});
